@@ -21,6 +21,21 @@ object Usage {
             .filterValues { it > 0 }
     }
 
+    // Har kuni uchun jami telefon vaqti (o'zimizning ilovadan tashqari), daqiqada
+    fun dailyMinutes(ctx: Context, days: List<String>): List<Pair<String, Long>> {
+        val usm = ctx.getSystemService(UsageStatsManager::class.java)
+        val zone = ZoneId.systemDefault()
+        return days.map { d ->
+            val date = LocalDate.parse(d)
+            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = minOf(date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), System.currentTimeMillis())
+            val sum = usm.queryAndAggregateUsageStats(start, end)
+                .filterKeys { it != ctx.packageName }
+                .values.sumOf { it.totalTimeInForeground } / 60000
+            d.substring(5) to sum
+        }
+    }
+
     fun hasUsageAccess(ctx: Context): Boolean {
         val ops = ctx.getSystemService(AppOpsManager::class.java)
         @Suppress("DEPRECATION")

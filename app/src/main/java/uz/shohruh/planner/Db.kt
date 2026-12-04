@@ -20,14 +20,8 @@ data class ExpenseEntity(
     val day: String,
     val amount: Long,
     val category: String,
+    val product: String = "",
     val note: String = ""
-)
-
-@Entity(tableName = "notes")
-data class NoteEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val day: String,
-    val text: String
 )
 
 @Entity(tableName = "limits")
@@ -37,6 +31,7 @@ data class LimitEntity(@PrimaryKey val pkg: String, val minutes: Int)
 data class SettingEntity(@PrimaryKey val key: String, val value: String)
 
 data class DayTotal(val day: String, val total: Long)
+data class NameTotal(val name: String, val total: Long)
 
 @Dao
 interface PlannerDao {
@@ -49,18 +44,19 @@ interface PlannerDao {
     @Query("SELECT day AS day, SUM(actual) AS total FROM tasks WHERE day >= :from GROUP BY day")
     fun taskTotals(from: String): Flow<List<DayTotal>>
 
-    @Query("SELECT * FROM expenses WHERE day = :day ORDER BY id")
+    @Query("SELECT * FROM expenses WHERE day = :day ORDER BY id DESC")
     fun expenses(day: String): Flow<List<ExpenseEntity>>
     @Insert suspend fun addExpense(e: ExpenseEntity)
     @Delete suspend fun deleteExpense(e: ExpenseEntity)
 
     @Query("SELECT day AS day, SUM(amount) AS total FROM expenses WHERE day >= :from GROUP BY day")
-    fun expenseTotals(from: String): Flow<List<DayTotal>>
+    fun expenseDayTotals(from: String): Flow<List<DayTotal>>
 
-    @Query("SELECT * FROM notes ORDER BY id DESC")
-    fun notes(): Flow<List<NoteEntity>>
-    @Insert suspend fun addNote(n: NoteEntity)
-    @Delete suspend fun deleteNote(n: NoteEntity)
+    @Query("SELECT category AS name, SUM(amount) AS total FROM expenses WHERE day >= :from GROUP BY category ORDER BY total DESC")
+    fun categoryTotals(from: String): Flow<List<NameTotal>>
+
+    @Query("SELECT product AS name, SUM(amount) AS total FROM expenses WHERE day >= :from AND category = 'Oziq-ovqat' AND product != '' GROUP BY product ORDER BY total DESC")
+    fun productTotals(from: String): Flow<List<NameTotal>>
 
     @Query("SELECT * FROM limits")
     fun limits(): Flow<List<LimitEntity>>
@@ -76,9 +72,8 @@ interface PlannerDao {
 }
 
 @Database(
-    entities = [TaskEntity::class, ExpenseEntity::class, NoteEntity::class,
-                LimitEntity::class, SettingEntity::class],
-    version = 1,
+    entities = [TaskEntity::class, ExpenseEntity::class, LimitEntity::class, SettingEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class AppDb : RoomDatabase() {
@@ -88,6 +83,7 @@ abstract class AppDb : RoomDatabase() {
         @Volatile private var instance: AppDb? = null
         fun get(ctx: Context): AppDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "planner.db")
+                .fallbackToDestructiveMigration()
                 .build().also { instance = it }
         }
     }
