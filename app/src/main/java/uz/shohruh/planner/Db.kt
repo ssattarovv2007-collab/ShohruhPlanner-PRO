@@ -36,6 +36,8 @@ data class LimitEntity(@PrimaryKey val pkg: String, val minutes: Int)
 @Entity(tableName = "settings")
 data class SettingEntity(@PrimaryKey val key: String, val value: String)
 
+data class DayTotal(val day: String, val total: Long)
+
 @Dao
 interface PlannerDao {
     @Query("SELECT * FROM tasks WHERE day = :day ORDER BY id")
@@ -44,10 +46,16 @@ interface PlannerDao {
     @Update suspend fun updateTask(t: TaskEntity)
     @Delete suspend fun deleteTask(t: TaskEntity)
 
+    @Query("SELECT day AS day, SUM(actual) AS total FROM tasks WHERE day >= :from GROUP BY day")
+    fun taskTotals(from: String): Flow<List<DayTotal>>
+
     @Query("SELECT * FROM expenses WHERE day = :day ORDER BY id")
     fun expenses(day: String): Flow<List<ExpenseEntity>>
     @Insert suspend fun addExpense(e: ExpenseEntity)
     @Delete suspend fun deleteExpense(e: ExpenseEntity)
+
+    @Query("SELECT day AS day, SUM(amount) AS total FROM expenses WHERE day >= :from GROUP BY day")
+    fun expenseTotals(from: String): Flow<List<DayTotal>>
 
     @Query("SELECT * FROM notes ORDER BY id DESC")
     fun notes(): Flow<List<NoteEntity>>
